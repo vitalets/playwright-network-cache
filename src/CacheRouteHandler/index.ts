@@ -107,7 +107,7 @@ export class CacheRouteHandler {
       // See: https://github.com/vitalets/playwright-network-cache/pull/9
       // TODO: If we ever need a strict single-writer guarantee (not just last-write-wins), use a lock file.
       await new BodyFile(this.cacheDir, responseInfo).save(body);
-      new HeadersFile(this.cacheDir).save(responseInfo);
+      await new HeadersFile(this.cacheDir).save(responseInfo);
     } else {
       debug(`Skip writing cache, updated by another worker: ${this.cacheDir}`);
     }

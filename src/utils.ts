@@ -1,3 +1,32 @@
+import { setTimeout } from 'node:timers/promises';
+
+/**
+ * Runs an async operation immediately and returns its first successful result.
+ *
+ * @param operation The async operation to run on each attempt.
+ * @param delays The delay in milliseconds before each retry. Each entry allows one retry.
+ * @param shouldRetry Receives the error and returns whether another attempt should be made.
+ * @throws The operation's error if the predicate rejects it or the retries are exhausted.
+ */
+export async function retry<T>(
+  operation: () => Promise<T>,
+  delays: readonly number[],
+  shouldRetry: (error: unknown) => boolean,
+): Promise<T> {
+  async function run(attempt: number): Promise<T> {
+    try {
+      return await operation();
+    } catch (error) {
+      const delay = delays[attempt];
+      if (delay === undefined || !shouldRetry(error)) throw error;
+      await setTimeout(delay);
+      return run(attempt + 1);
+    }
+  }
+
+  return run(0);
+}
+
 export function prettifyJson(data: string | Record<string, unknown>) {
   const obj = typeof data === 'string' ? JSON.parse(data) : data;
   return JSON.stringify(obj, null, 2);
