@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import mime from 'mime-types';
-import { prettifyJson } from '../utils';
+import { prettifyJson, writeFileAtomically } from '../utils';
 import { ResponseInfo } from './HeadersFile';
 
 export class BodyFile {
@@ -28,7 +28,7 @@ export class BodyFile {
   async save(body: Buffer) {
     const content = this.isJson() ? prettifyJson(body.toString('utf8')) : body;
     await this.ensureDir();
-    await fs.promises.writeFile(this.path, content);
+    await writeFileAtomically(this.path, content);
   }
 
   private async ensureDir() {
