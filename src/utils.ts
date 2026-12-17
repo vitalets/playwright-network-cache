@@ -1,4 +1,30 @@
+import { randomUUID } from 'node:crypto';
+import fs from 'node:fs';
 import { setTimeout } from 'node:timers/promises';
+
+const renameRetryDelays = [10, 25, 50];
+
+// Write to a temp file first so parallel workers never read a partial cache file.
+// See: https://github.com/vitalets/playwright-network-cache/issues/10
+export async function writeFileAtomically(filePath: string, content: string | Buffer) {
+  const tmpPath = `${filePath}.${randomUUID()}.tmp`;
+  try {
+    await fs.promises.writeFile(tmpPath, content);
+    await retry(
+      () => fs.promises.rename(tmpPath, filePath),
+      renameRetryDelays,
+      (error) => {
+        // Windows can temporarily reject a rename when another process has the file open.
+        const { code } = error as NodeJS.ErrnoException;
+        return code === 'EPERM' || code === 'EBUSY';
+      },
+    );
+  } catch (error) {
+    // Preserve the original error if temporary-file cleanup also fails.
+    await fs.promises.rm(tmpPath, { force: true }).catch(() => undefined);
+    throw error;
+  }
+}
 
 /**
  * Runs an async operation immediately and returns its first successful result.
@@ -8,7 +34,7 @@ import { setTimeout } from 'node:timers/promises';
  * @param shouldRetry Receives the error and returns whether another attempt should be made.
  * @throws The operation's error if the predicate rejects it or the retries are exhausted.
  */
-export async function retry<T>(
+async function retry<T>(
   operation: () => Promise<T>,
   delays: readonly number[],
   shouldRetry: (error: unknown) => boolean,

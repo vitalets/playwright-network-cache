@@ -38,3 +38,35 @@ test('retries a transient headers rename failure', async ({ page, cacheRoute, re
     rename.mock.restore();
   }
 });
+
+test('readers see the old body during an update', async ({ page, cacheRoute, resolve }) => {
+  await cacheRoute.GET('/api/cats', { forceUpdate: true });
+  await openHomePage(page);
+
+  const bodyPath = resolve('localhost/api-cats/GET/body.json');
+  const newBody = fs.readFileSync(bodyPath, 'utf8');
+  fs.writeFileSync(bodyPath, '[]');
+
+  const writeFile = fs.promises.writeFile;
+  let bodyDuringWrite: string | undefined;
+  const write = mock.method(
+    fs.promises,
+    'writeFile',
+    async (...args: Parameters<typeof writeFile>) => {
+      const [file, data] = args;
+      if (data === newBody) {
+        await writeFile(file, newBody.slice(0, 1));
+        bodyDuringWrite = fs.readFileSync(bodyPath, 'utf8');
+      }
+      await writeFile(...args);
+    },
+  );
+
+  try {
+    await openHomePage(page);
+    expect(bodyDuringWrite).toBe('[]');
+    expect(fs.readFileSync(bodyPath, 'utf8')).toBe(newBody);
+  } finally {
+    write.mock.restore();
+  }
+});
